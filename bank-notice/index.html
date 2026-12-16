@@ -98,7 +98,7 @@ td.amt input{text-align:right;font-variant-numeric:tabular-nums}
         <h2>2. 인식 결과 확인 · 수정</h2>
         <div class="tablewrap">
           <table>
-            <thead><tr><th>구분</th><th>날짜</th><th>이름·내용</th><th style="text-align:right">금액(원)</th><th></th></tr></thead>
+            <thead><tr><th>구분</th><th>날짜(월/일)</th><th>이름·내용</th><th style="text-align:right">금액(원)</th><th></th></tr></thead>
             <tbody id="rows"></tbody>
           </table>
         </div>
@@ -108,32 +108,15 @@ td.amt input{text-align:right;font-variant-numeric:tabular-nums}
     </div>
 
     <div class="col">
-      <section class="card">
-        <h2>3. 공지문 설정</h2>
-        <div class="row">
-          <div><label for="org">단체명</label><input type="text" id="org" placeholder="예) 한빛 동호회"></div>
-          <div><label for="purpose">입금 용도</label><input type="text" id="purpose" placeholder="예) 12월 회비"></div>
-        </div>
-        <div class="row" style="margin-top:10px">
-          <div><label for="tone">문체</label>
-            <select id="tone"><option value="polite">정중하게</option><option value="short">간단하게</option></select></div>
-          <div><label for="mask">이름 표시</label>
-            <select id="mask"><option value="mask">가리기 (김*수)</option><option value="full">전체 표시</option></select></div>
-        </div>
-        <div class="checks">
-          <label><input type="checkbox" id="optBal"> 현재 잔액 표시</label>
-          <label><input type="checkbox" id="optOut" checked> 출금(지출) 내역 포함</label>
-        </div>
-      </section>
 
       <section class="card">
-        <h2>4. 완성된 공지문</h2>
+        <h2>3. 완성된 공지문</h2>
         <textarea id="output" spellcheck="false"></textarea>
         <div class="btns">
           <button type="button" class="primary" id="copy">공지문 복사</button>
           <span class="copied" id="copied" hidden>복사했습니다</span>
         </div>
-        <p class="hint">바로 고쳐 쓸 수 있습니다. 위 항목을 바꾸면 공지문이 새로 만들어집니다.</p>
+        <p class="hint">바로 고쳐 쓸 수 있습니다. 문자나 표를 고치면 공지문이 새로 만들어집니다. 출금 건은 공지문에 넣지 않습니다.</p>
       </section>
     </div>
   </div>
@@ -171,7 +154,7 @@ td.amt input{text-align:right;font-variant-numeric:tabular-nums}
 
     var date = '';
     var d = /(?<!\d)(?:(\d{2,4})[-.\/])?(\d{1,2})[\/.](\d{1,2})(?!\d)/.exec(t);
-    if(d) date = parseInt(d[2],10) + '월 ' + parseInt(d[3],10) + '일';
+    if(d) date = parseInt(d[2],10) + '/' + parseInt(d[3],10);
 
     var s = t.replace(/\[[^\]]*\]/g,' ')
              .replace(/잔액\s*:?\s*[\d,]+\s*원?/g,' ')
@@ -202,11 +185,6 @@ td.amt input{text-align:right;font-variant-numeric:tabular-nums}
     out.forEach(function(c){ var r = parseChunk(c); if(r) res.push(r); else bad++; });
     skipped = bad;
     return res;
-  }
-
-  function maskName(n){
-    if(!n || n.length < 2 || !/^[가-힣]+$/.test(n)) return n;
-    return n.charAt(0) + new Array(n.length - 1).join('*') + (n.length > 2 ? n.charAt(n.length-1) : '');
   }
 
   function renderTable(){
@@ -240,45 +218,19 @@ td.amt input{text-align:right;font-variant-numeric:tabular-nums}
     if(skipped){ w.hidden = false; w.textContent = '금액을 찾지 못해 건너뛴 문자가 '+skipped+'건 있습니다.'; } else { w.hidden = true; }
   }
 
-  function line(r, mask){
-    var nm = mask === 'mask' ? maskName(r.name) : r.name;
-    return '· ' + [r.date, nm, won(r.amount) + '원'].filter(Boolean).join(' ');
-  }
-
   function build(){
-    var org = $('org').value.trim(), purpose = $('purpose').value.trim();
-    var tone = $('tone').value, mask = $('mask').value;
-    var ins = rows.filter(function(r){return r.type==='in';});
-    var outs = rows.filter(function(r){return r.type==='out';});
-    var inSum = ins.reduce(function(a,r){return a+r.amount;},0);
-    var outSum = outs.reduce(function(a,r){return a+r.amount;},0);
-    var showOut = $('optOut').checked && outs.length;
-    var head = (org ? '[' + org + '] ' : '') + (purpose ? purpose + ' ' : '') + (ins.length || !outs.length ? '입금 확인 안내' : '지출 안내');
-    var L = [];
-    if(!rows.length) return '';
-    L.push('📢 ' + head, '');
-    if(tone === 'polite'){
-      L.push('안녕하세요' + (org ? ', ' + org + '입니다.' : '.'));
-      if(ins.length) L.push((purpose ? purpose + ' ' : '') + '입금 내역을 아래와 같이 안내드립니다.');
-      L.push('');
-    }
-    if(ins.length){
-      L.push('■ 입금 내역');
-      ins.forEach(function(r){ L.push(line(r, mask)); });
-      L.push('입금 합계: ' + won(inSum) + '원 (' + ins.length + '건)', '');
-    }
-    if(showOut){
-      L.push('■ 지출 내역');
-      outs.forEach(function(r){ L.push(line(r, mask)); });
-      L.push('지출 합계: ' + won(outSum) + '원 (' + outs.length + '건)', '');
-    }
-    if($('optBal').checked && lastBalance !== null){
-      L.push('■ 현재 잔액: ' + won(lastBalance) + '원', '');
-    }
-    if(tone === 'polite'){
-      L.push(ins.length ? '입금해 주셔서 감사합니다. 누락이나 오류가 있으면 말씀해 주세요.' : '문의 사항은 편하게 말씀해 주세요.');
-    }
-    return L.join('\n').replace(/\n+$/,'');
+    var ins = rows.filter(function(r){ return r.type === 'in'; });
+    if(!ins.length) return '';
+    var groups = [], idx = {};
+    ins.forEach(function(r){
+      var k = r.date || '';
+      if(!(k in idx)){ idx[k] = groups.length; groups.push({d:k, items:[]}); }
+      groups[idx[k]].items.push(r);
+    });
+    return groups.map(function(g){
+      return (g.d ? g.d + ' ' : '') + '입금전달드립니다.\n' +
+        g.items.map(function(r){ return (r.name ? r.name + ' ' : '') + won(r.amount) + '원'; }).join('\n');
+    }).join('\n\n');
   }
 
   function renderOut(){ $('output').value = build(); }
@@ -292,13 +244,6 @@ td.amt input{text-align:right;font-variant-numeric:tabular-nums}
   }
 
   $('sms').addEventListener('input', refreshAll);
-  ['org','purpose','tone','mask','optBal','optOut'].forEach(function(id){
-    $(id).addEventListener('input', function(){
-      try{ localStorage.setItem('bn_'+id, $(id).type==='checkbox' ? ($(id).checked?'1':'0') : $(id).value); }catch(e){}
-      renderOut();
-    });
-  });
-
   function onRowEdit(e){
     var t = e.target, k = t.getAttribute('data-k'), i = t.getAttribute('data-i');
     if(k === null || i === null) return;
@@ -334,11 +279,6 @@ td.amt input{text-align:right;font-variant-numeric:tabular-nums}
     }catch(e){ fallback(); }
   });
 
-  try{
-    ['org','purpose','tone','mask'].forEach(function(id){ var v = localStorage.getItem('bn_'+id); if(v !== null) $(id).value = v; });
-    ['optBal','optOut'].forEach(function(id){ var v = localStorage.getItem('bn_'+id); if(v !== null) $(id).checked = v === '1'; });
-  }catch(e){}
-  if(!$('org').value && !$('purpose').value){ $('org').value = '한빛 동호회'; $('purpose').value = '12월 회비'; }
   refreshAll();
 })();
 </script>
