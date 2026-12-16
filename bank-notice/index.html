@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>은행 문자 공지문 변환기</title>
+<meta name="claude:search" content="은행에서 받은 입금·출금 문자 메시지를 붙여넣으면 날짜, 이름, 금액을 읽어 단체방에 올릴 공지문을 자동으로 만들어 주는 도구입니다. 이름 가리기, 잔액 표시, 문체 선택을 할 수 있고 복사 버튼으로 바로 가져갑니다. 종이 공지문 느낌의 두 칸 화면입니다. 입금 확인 안내, 회비 공지, 총무 장부 도우미와 비슷합니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Noto+Serif+KR:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* layout: 입력·확인표 한 칸, 완성된 공지문 한 칸. 좁으면 위아래로 쌓임 */
+  --paper:#f6f4ee; --card:#ffffff; --ink:#1c2740; --muted:#667089; --line:#d9d6cb;
+  --stamp:#b8402b; --stamp-ink:#ffffff; --in:#17695f; --out:#9a5b12;
+  --font-body:"Noto Sans KR",system-ui,-apple-system,"Malgun Gothic",sans-serif;
+  --font-display:"Noto Serif KR","Batang",serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --paper:#12151d; --card:#1b2030; --ink:#e8eaf2; --muted:#98a0b8; --line:#2c3347;
+  --stamp:#e2705a; --stamp-ink:#1b1210; --in:#58c4b3; --out:#e0a85a; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --paper:#12151d; --card:#1b2030; --ink:#e8eaf2; --muted:#98a0b8; --line:#2c3347;
+  --stamp:#e2705a; --stamp-ink:#1b1210; --in:#58c4b3; --out:#e0a85a; color-scheme:dark;}
+
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font:400 15px/1.6 var(--font-body);padding:24px 16px 48px}
+.wrap{max-width:1080px;margin:0 auto}
+header{display:flex;align-items:center;gap:14px;margin-bottom:20px}
+.seal{width:44px;height:44px;border-radius:6px;background:var(--stamp);color:var(--stamp-ink);display:grid;place-items:center;font:700 20px var(--font-display);transform:rotate(-4deg);flex:none}
+h1{font:700 24px/1.25 var(--font-display);margin:0;text-wrap:balance}
+header p{margin:2px 0 0;color:var(--muted);font-size:14px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
+@media (max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
+.col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+.card h2{font-size:13px;letter-spacing:.02em;color:var(--muted);margin:0 0 10px;font-weight:700}
+label{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
+textarea,input[type=text],select{width:100%;font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+textarea{resize:vertical;min-height:150px;line-height:1.55}
+textarea:focus,input:focus,select:focus,button:focus-visible{outline:2px solid var(--stamp);outline-offset:1px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row>div{flex:1 1 150px;min-width:0}
+.checks{display:flex;gap:6px 18px;flex-wrap:wrap;margin-top:12px}
+.checks label{display:flex;align-items:center;gap:6px;margin:0;color:var(--ink);font-size:14px}
+.btns{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+button{font:500 14px var(--font-body);border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:6px;padding:7px 12px;cursor:pointer}
+button:hover{border-color:var(--muted)}
+button.primary{background:var(--stamp);border-color:var(--stamp);color:var(--stamp-ink);font-weight:700;padding:9px 18px}
+.tablewrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px;min-width:420px}
+th{font-size:12px;color:var(--muted);text-align:left;font-weight:500;padding:0 6px 6px}
+td{padding:4px 6px 4px 0;vertical-align:middle}
+td input,td select{padding:5px 7px;font-size:14px}
+td.amt input{text-align:right;font-variant-numeric:tabular-nums}
+.x{padding:3px 8px;color:var(--muted)}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:99px;border:1px solid currentColor}
+.hint{font-size:13px;color:var(--muted);margin:8px 0 0}
+.warn{font-size:13px;color:var(--stamp);margin:8px 0 0}
+.sum{display:flex;gap:18px;flex-wrap:wrap;margin-top:10px;font-size:14px;font-variant-numeric:tabular-nums}
+.sum b{font-weight:700}
+.in{color:var(--in)}.out{color:var(--out)}
+#output{min-height:340px;font-size:15px;line-height:1.7;background:var(--paper)}
+.copied{font-size:13px;color:var(--in);align-self:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="seal" aria-hidden="true">公</div>
+    <div>
+      <h1>은행 문자 공지문 변환기</h1>
+      <p>입금·출금 문자를 붙여넣으면 단체방에 올릴 공지문이 바로 만들어집니다.</p>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div class="col">
+      <section class="card">
+        <h2>1. 은행 문자 붙여넣기</h2>
+        <label for="sms">여러 건을 한꺼번에 붙여도 됩니다 (문자 사이는 빈 줄로 구분)</label>
+        <textarea id="sms" spellcheck="false">[Web발신]
+2026/12/16 15:26
+입금 1원
+잔액 1원
+디에프케이바 
+677***15801019
+기업</textarea>
+        <div class="btns">
+          <button type="button" id="clear">지우기</button>
+        </div>
+        <p class="hint">위 내용은 예시입니다. 지우고 실제 문자를 붙여넣으세요. 문자는 이 화면 밖으로 전송되지 않습니다.</p>
+      </section>
+
+      <section class="card">
+        <h2>2. 인식 결과 확인 · 수정</h2>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>구분</th><th>날짜(월/일)</th><th>이름·내용</th><th style="text-align:right">금액(원)</th><th></th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+        <div class="sum" id="sum"></div>
+        <p class="warn" id="warn" hidden></p>
+      </section>
+    </div>
+
+    <div class="col">
+
+      <section class="card">
+        <h2>3. 완성된 공지문</h2>
+        <textarea id="output" spellcheck="false"></textarea>
+        <div class="btns">
+          <button type="button" class="primary" id="copy">공지문 복사</button>
+          <span class="copied" id="copied" hidden>복사했습니다</span>
+        </div>
+        <p class="hint">바로 고쳐 쓸 수 있습니다. 문자나 표를 고치면 공지문이 새로 만들어집니다. 출금 건은 공지문에 넣지 않습니다.</p>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  var $ = function(id){ return document.getElementById(id); };
+  var rows = [];
+  var lastBalance = null;
+  var skipped = 0;
+
+  var STOP = ['입금','출금','잔액','국민','신한','우리','하나','농협','카카오뱅크','토스뱅크','기업','우체국','새마을','수협','케이뱅크','스마트','전자금융','모바일','인터넷','체크','이체','승인','결제','지급','발신','은행','뱅킹','자동이체','타행','당행','본인','금액','일시','계좌'];
+
+  function num(s){ return parseInt(String(s).replace(/[^\d]/g,''),10) || 0; }
+  function won(n){ return n.toLocaleString('ko-KR'); }
+
+  function parseChunk(c){
+    var t = c.replace(/\[Web발신\]/g,' ');
+    var amt = null, m, re = /([\d][\d,]*)\s*원/g;
+    while((m = re.exec(t))){
+      var before = t.slice(Math.max(0,m.index-4), m.index);
+      if(/잔액\s*:?\s*$/.test(before) || /잔액/.test(t.slice(Math.max(0,m.index-3), m.index))) continue;
+      amt = num(m[1]); break;
+    }
+    if(amt === null){
+      m = /(입금|출금)\s*:?\s*([\d][\d,]*)/.exec(t);
+      if(m) amt = num(m[2]);
+    }
+    if(!amt) return null;
+
+    var bal = /잔액\s*:?\s*([\d][\d,]*)/.exec(t);
+    var dep = t.search(/입금/), wd = t.search(/출금|이체|결제|승인|지급/);
+    var type = (dep >= 0 && (wd < 0 || dep < wd)) ? 'in' : (wd >= 0 ? 'out' : 'in');
+
+    var date = '';
+    var d = /(?<!\d)(?:(\d{2,4})[-.\/])?(\d{1,2})[\/.](\d{1,2})(?!\d)/.exec(t);
+    if(d) date = parseInt(d[2],10) + '/' + parseInt(d[3],10);
+
+    var s = t.replace(/\[[^\]]*\]/g,' ')
+             .replace(/잔액\s*:?\s*[\d,]+\s*원?/g,' ')
+             .replace(/[\d][\d,]*\s*원/g,' ')
+             .replace(/\d{1,4}[-.\/]\d{1,2}[-.\/]\d{1,2}|\d{1,2}[\/.]\d{1,2}|\d{1,2}:\d{2}/g,' ')
+             .replace(/\d[\d\-\*]{4,}/g,' ')
+             .replace(/\d+/g,' ')
+             .replace(/(\S)님/g,'$1 ');
+    var name = '', toks = s.match(/[가-힣㈜]{2,}[가-힣A-Za-z0-9]*|[㈜(주)가-힣A-Za-z]{2,}/g) || [];
+    for(var i=0;i<toks.length;i++){
+      var w = toks[i];
+      var bad = STOP.some(function(k){ return w === k || w.indexOf(k) === 0 && w.length - k.length < 2; });
+      if(!bad){ name = w; break; }
+    }
+    return {type:type, date:date, name:name, amount:amt, balance: bal ? num(bal[1]) : null};
+  }
+
+  function parseAll(text){
+    var t = text.replace(/\r/g,'').replace(/(\[Web발신\])/g,'\n\n$1');
+    var chunks = t.split(/\n\s*\n+/).map(function(x){return x.trim();}).filter(Boolean);
+    var out = [];
+    chunks.forEach(function(c){
+      var lines = c.split('\n');
+      var hits = lines.filter(function(l){ return /입금|출금/.test(l); }).length;
+      (hits > 1 ? lines : [c]).forEach(function(piece){ out.push(piece); });
+    });
+    var res = [], bad = 0;
+    out.forEach(function(c){ var r = parseChunk(c); if(r) res.push(r); else bad++; });
+    skipped = bad;
+    return res;
+  }
+
+  function renderTable(){
+    var tb = $('rows'); tb.innerHTML = '';
+    rows.forEach(function(r, i){
+      var tr = document.createElement('tr');
+      tr.innerHTML =
+        '<td style="width:78px"><select data-k="type" data-i="'+i+'" aria-label="구분"><option value="in">입금</option><option value="out">출금</option></select></td>' +
+        '<td style="width:92px"><input type="text" data-k="date" data-i="'+i+'" aria-label="날짜"></td>' +
+        '<td><input type="text" data-k="name" data-i="'+i+'" aria-label="이름·내용"></td>' +
+        '<td class="amt" style="width:110px"><input type="text" inputmode="numeric" data-k="amount" data-i="'+i+'" aria-label="금액"></td>' +
+        '<td style="width:34px"><button type="button" class="x" data-del="'+i+'" aria-label="이 줄 삭제">✕</button></td>';
+      tb.appendChild(tr);
+      tr.querySelector('[data-k=type]').value = r.type;
+      tr.querySelector('[data-k=date]').value = r.date;
+      tr.querySelector('[data-k=name]').value = r.name;
+      tr.querySelector('[data-k=amount]').value = won(r.amount);
+    });
+    if(!rows.length){
+      var tr = document.createElement('tr');
+      tr.innerHTML = '<td colspan="5" class="hint">인식된 거래가 없습니다. 문자에 금액(○○원)과 입금/출금 표시가 있는지 확인해 주세요.</td>';
+      tb.appendChild(tr);
+    }
+  }
+
+  function renderSum(){
+    var i = 0, o = 0, ic = 0, oc = 0;
+    rows.forEach(function(r){ if(r.type === 'in'){ i += r.amount; ic++; } else { o += r.amount; oc++; } });
+    $('sum').innerHTML = '<span class="in">입금 <b>'+won(i)+'원</b> ('+ic+'건)</span><span class="out">출금 <b>'+won(o)+'원</b> ('+oc+'건)</span>';
+    var w = $('warn');
+    if(skipped){ w.hidden = false; w.textContent = '금액을 찾지 못해 건너뛴 문자가 '+skipped+'건 있습니다.'; } else { w.hidden = true; }
+  }
+
+  function build(){
+    var ins = rows.filter(function(r){ return r.type === 'in'; });
+    if(!ins.length) return '';
+    var groups = [], idx = {};
+    ins.forEach(function(r){
+      var k = r.date || '';
+      if(!(k in idx)){ idx[k] = groups.length; groups.push({d:k, items:[]}); }
+      groups[idx[k]].items.push(r);
+    });
+    return groups.map(function(g){
+      return (g.d ? g.d + ' ' : '') + '입금전달드립니다.\n' +
+        g.items.map(function(r){ return (r.name ? r.name + ' ' : '') + won(r.amount) + '원'; }).join('\n');
+    }).join('\n\n');
+  }
+
+  function renderOut(){ $('output').value = build(); }
+
+  function refreshAll(){
+    rows = parseAll($('sms').value);
+    lastBalance = null;
+    var parsed = rows.map(function(r){return r.balance;}).filter(function(b){return b !== null;});
+    if(parsed.length) lastBalance = parsed[parsed.length-1];
+    renderTable(); renderSum(); renderOut();
+  }
+
+  $('sms').addEventListener('input', refreshAll);
+  function onRowEdit(e){
+    var t = e.target, k = t.getAttribute('data-k'), i = t.getAttribute('data-i');
+    if(k === null || i === null) return;
+    var r = rows[+i]; if(!r) return;
+    r[k] = k === 'amount' ? num(t.value) : t.value;
+    renderSum(); renderOut();
+  }
+  $('rows').addEventListener('input', onRowEdit);
+  $('rows').addEventListener('change', function(e){
+    if(e.target.getAttribute('data-k') === 'amount'){ e.target.value = won(num(e.target.value)); }
+  });
+  $('rows').addEventListener('click', function(e){
+    var d = e.target.getAttribute('data-del');
+    if(d === null) return;
+    rows.splice(+d, 1); renderTable(); renderSum(); renderOut();
+  });
+
+  $('clear').addEventListener('click', function(){ $('sms').value = ''; refreshAll(); $('sms').focus(); });
+
+  $('copy').addEventListener('click', function(){
+    var ta = $('output'), txt = ta.value, flag = $('copied');
+    function done(ok){
+      flag.textContent = ok ? '복사했습니다' : '복사가 막혔습니다. 글을 길게 눌러 직접 복사해 주세요.';
+      flag.hidden = false; setTimeout(function(){ flag.hidden = true; }, 2200);
+    }
+    function fallback(){
+      ta.focus(); ta.select();
+      var ok = false; try{ ok = document.execCommand('copy'); }catch(e){}
+      done(ok);
+    }
+    try{
+      navigator.clipboard.writeText(txt).then(function(){ done(true); }, fallback);
+    }catch(e){ fallback(); }
+  });
+
+  refreshAll();
+})();
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
